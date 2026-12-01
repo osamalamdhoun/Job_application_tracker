@@ -1,4 +1,4 @@
-﻿name: Deploy backend to dev
+name: Deploy backend to dev
 on:
   push:
     branches: [main]
@@ -35,7 +35,7 @@ jobs:
       HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
     steps:
       - uses: actions/checkout@v4
-      - uses: aws-actions/configure-aws-credentials@v4
+      - uses: aws-actions/configure-aws-credentials@v5
         with:
           role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
