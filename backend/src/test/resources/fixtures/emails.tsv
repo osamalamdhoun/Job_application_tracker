@@ -1,0 +1,11 @@
+APPLICATION_CONFIRMATION	Application received	Acme Recruiting <jobs@acme.com>	Thank you for applying for the Engineer role. We received your application.
+APPLICATION_CONFIRMATION	Your application	Northwind <jobs@northwind.com>	Your application has been received. Our team will review your resume.
+APPLICATION_CONFIRMATION	Thanks for applying	Example <jobs@example.com>	Thanks for applying to our product team. We will be in touch.
+INTERVIEW	Interview invitation	Acme <jobs@acme.com>	Company: Acme\nPosition: Engineer\nPlease join your interview on 2027-05-12T14:30:00Z at https://meet.example.com/room.
+INTERVIEW	Phone screen	Northwind <jobs@northwind.com>	We would like to schedule a phone screen on May 12, 2027 at 2:30 PM UTC.
+INTERVIEW	Video call	Example <jobs@example.com>	Please attend a video call on 2027-05-12T16:30:00+02:00 using https://meet.example.org/call.
+REJECTION	Your application	Acme <jobs@acme.com>	Unfortunately we will not be moving forward with your application.
+REJECTION	Update on your application	Northwind <jobs@northwind.com>	We regret to inform you that we have chosen other candidates.
+OFFER	Job offer	Acme <jobs@acme.com>	We are pleased to offer you the position. Please review the attached terms.
+OFFER	Offer of employment	Example <jobs@example.com>	We are delighted to send you an offer of employment for the position.
+UNKNOWN	Newsletter	Example <hello@example.com>	Here is the latest news from our team.

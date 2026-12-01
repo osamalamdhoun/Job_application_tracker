@@ -1,0 +1,96 @@
+﻿name: Deploy backend to dev
+on:
+  push:
+    branches: [main]
+    paths: ['backend/**']
+permissions:
+  contents: read
+concurrency:
+  group: backend-dev
+  cancel-in-progress: false
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: mvn -B -f backend/pom.xml verify
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: dev
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+      CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
+      ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+      HEALTH_URL: ${{ vars.BACKEND_HEALTH_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Build and push SHA image
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          image="$REGISTRY/$ECR_REPOSITORY:$SHA"
+          docker build -t "$image" backend
+          docker push "$image"
+          echo "IMAGE=$image" >> "$GITHUB_ENV"
+      - name: Capture current task definition
+        id: previous
+        run: |
+          set -euo pipefail
+          previous=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].taskDefinition' --output text)
+          test -n "$previous" && test "$previous" != None
+          echo "arn=$previous" >> "$GITHUB_OUTPUT"
+          aws ecs describe-task-definition --task-definition "$previous" --query taskDefinition > task-definition.json
+          jq --arg name "$CONTAINER_NAME" --arg image "$IMAGE" '
+            if ([.containerDefinitions[] | select(.name == $name)] | length) != 1 then error("container name must match exactly once") else . end
+            | .containerDefinitions |= map(if .name == $name then .image = $image else . end)
+            | del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy, .deregisteredAt)' task-definition.json > next-task-definition.json
+      - name: Register task definition
+        id: register
+        run: |
+          set -euo pipefail
+          arn=$(aws ecs register-task-definition --cli-input-json file://next-task-definition.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "arn=$arn" >> "$GITHUB_OUTPUT"
+      - name: Deploy and wait for stability
+        id: deploy
+        env:
+          NEXT_TASK: ${{ steps.register.outputs.arn }}
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$NEXT_TASK" > /dev/null
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          current=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].taskDefinition' --output text)
+          test "$current" = "$NEXT_TASK" || { echo 'ECS stabilized on a different revision.' >&2; exit 1; }
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          case "$HEALTH_URL" in https://*/actuator/health) ;; *) echo 'BACKEND_HEALTH_URL must be an HTTPS /actuator/health URL' >&2; exit 1;; esac
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors --connect-timeout 10 --max-time 30 "$HEALTH_URL" | jq -e '.status == "UP"'
+      - name: Restore previous task definition on failure
+        if: ${{ failure() && steps.deploy.outcome != 'skipped' && steps.previous.outputs.arn != '' }}
+        env:
+          PREVIOUS_TASK: ${{ steps.previous.outputs.arn }}
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" --task-definition "$PREVIOUS_TASK" > /dev/null
+          aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
+          current=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].taskDefinition' --output text)
+          test "$current" = "$PREVIOUS_TASK"

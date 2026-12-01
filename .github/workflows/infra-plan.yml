@@ -1,0 +1,79 @@
+﻿name: Terraform dev
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: terraform-dev
+  cancel-in-progress: false
+jobs:
+  plan:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/envs/dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Initialize remote state
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          LOCK_TABLE: ${{ vars.TF_LOCK_TABLE }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=dev/terraform.tfstate" -backend-config="region=$REGION" -backend-config="dynamodb_table=$LOCK_TABLE"
+      - run: terraform validate
+      - name: Plan
+        run: terraform plan -input=false -no-color -out=tfplan
+      - name: Save plan for approved apply
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: terraform-dev-plan
+          path: infra/envs/dev/tfplan
+          retention-days: 1
+          if-no-files-found: error
+  apply:
+    needs: plan
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: infra-dev
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: infra/envs/dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_TERRAFORM_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - name: Initialize remote state
+        env:
+          STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+          LOCK_TABLE: ${{ vars.TF_LOCK_TABLE }}
+          REGION: ${{ vars.AWS_REGION }}
+        run: terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=dev/terraform.tfstate" -backend-config="region=$REGION" -backend-config="dynamodb_table=$LOCK_TABLE"
+      - uses: actions/download-artifact@v4
+        with:
+          name: terraform-dev-plan
+          path: infra/envs/dev
+      - name: Apply reviewed plan
+        run: terraform apply -input=false tfplan
+
+

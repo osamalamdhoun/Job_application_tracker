@@ -1,0 +1,27 @@
+﻿import { afterEach, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { http, HttpResponse } from 'msw';
+import { server } from '../../test/setup';
+import { setTokens } from '../../api/client';
+import type { Application, Status } from './types';
+import { Dashboard } from './Dashboard';
+vi.mock('../auth/AuthProvider',()=>({useAuth:()=>({user:{id:'owner',displayName:'Ada'}})}));
+vi.mock('../../components/board/Board',()=>({ Board:({applications,onMove}:{applications:Application[];onMove:(id:string,status:Status,position:number)=>void}) => <div><span data-testid="board-status">{applications[0]?.status}</span><button onClick={()=>onMove('one','INTERVIEW',0)}>Simulate move</button></div> }));
+afterEach(()=>setTokens(null));
+it('rolls back and refetches after a move conflict',async()=>{
+  const item={id:'one',companyId:'co',company:'Acme',title:'Engineer',status:'APPLIED',position:0,version:0};
+  let loads=0; let unblock!:()=>void; const wait=new Promise<void>(resolve=>{unblock=resolve;});
+  server.use(http.get('http://localhost:8080/api/applications',()=>{loads++;return HttpResponse.json([item]);}),http.patch('http://localhost:8080/api/applications/one/move',async()=>{await wait;return new HttpResponse(null,{status:409});}));
+  setTokens({accessToken:'test',refreshToken:'refresh',tokenType:'Bearer',expiresIn:900});
+  const client=new QueryClient({defaultOptions:{queries:{retry:false}}});
+  render(<QueryClientProvider client={client}><Dashboard /></QueryClientProvider>);
+  expect(await screen.findByTestId('board-status')).toHaveTextContent('APPLIED');
+  await userEvent.click(screen.getByRole('button',{name:'Simulate move'}));
+  expect(screen.getByTestId('board-status')).toHaveTextContent('INTERVIEW');
+  unblock();
+  expect(await screen.findByRole('status')).toHaveTextContent('This board changed elsewhere');
+  await waitFor(()=>expect(loads).toBeGreaterThanOrEqual(2));
+  expect(screen.getByTestId('board-status')).toHaveTextContent('APPLIED');
+});

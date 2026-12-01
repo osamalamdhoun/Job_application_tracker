@@ -1,0 +1,16 @@
+import React from 'react';
+import ReactDOM from 'react-dom/client';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AuthProvider } from './features/auth/AuthProvider';
+import { AuthPage } from './features/auth/AuthPage';
+import { Dashboard } from './features/board/Dashboard';
+import { UpcomingPage } from './features/reminders/UpcomingPage';
+import { SettingsPage } from './features/reminders/SettingsPage';
+import { ProtectedRoute } from './routes/ProtectedRoute';
+import { Layout } from './routes/Layout';
+import { UiDemo } from './routes/UiDemo';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import './styles.css';
+const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><ErrorBoundary><QueryClientProvider client={queryClient}><BrowserRouter><AuthProvider><Routes><Route path="/login" element={<AuthPage mode="login" />} /><Route path="/register" element={<AuthPage mode="register" />} /><Route path="/ui-demo" element={<UiDemo />} /><Route element={<ProtectedRoute />}><Route element={<Layout />}><Route path="/" element={<Dashboard />} /><Route path="/upcoming" element={<UpcomingPage />} /><Route path="/settings" element={<SettingsPage />} /></Route></Route><Route path="*" element={<Navigate to="/" replace />} /></Routes></AuthProvider></BrowserRouter></QueryClientProvider></ErrorBoundary></React.StrictMode>);

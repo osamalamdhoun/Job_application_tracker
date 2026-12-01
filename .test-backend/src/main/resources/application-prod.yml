@@ -1,0 +1,15 @@
+spring:
+  mail:
+    host: ${SES_SMTP_HOST}
+    port: ${SES_SMTP_PORT:587}
+    username: ${SES_SMTP_USERNAME}
+    password: ${SES_SMTP_PASSWORD}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+app:
+  jwt-secret: ${JWT_SECRET}
+  cors-origins: ${CORS_ORIGINS}
+  notifications:
+    sender: email
+    from: ${SES_FROM_EMAIL}

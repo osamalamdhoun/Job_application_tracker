@@ -1,0 +1,6 @@
+backend/target/
+.idea/
+.env
+.m2/
+
+.npm-cache/
