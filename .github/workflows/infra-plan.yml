@@ -1,4 +1,4 @@
-﻿name: Terraform dev
+name: Terraform dev
 on:
   pull_request:
   workflow_dispatch:
@@ -69,7 +69,7 @@ jobs:
           LOCK_TABLE: ${{ vars.TF_LOCK_TABLE }}
           REGION: ${{ vars.AWS_REGION }}
         run: terraform init -input=false -backend-config="bucket=$STATE_BUCKET" -backend-config="key=dev/terraform.tfstate" -backend-config="region=$REGION" -backend-config="dynamodb_table=$LOCK_TABLE"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: terraform-dev-plan
           path: infra/envs/dev
