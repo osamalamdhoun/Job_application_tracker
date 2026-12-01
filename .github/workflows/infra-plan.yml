@@ -1,4 +1,4 @@
-﻿name: Terraform dev
+name: Terraform dev
 on:
   pull_request:
   workflow_dispatch:
@@ -19,7 +19,7 @@ jobs:
         working-directory: infra/envs/dev
     steps:
       - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.10.5
       - uses: aws-actions/configure-aws-credentials@v4
@@ -56,7 +56,7 @@ jobs:
         working-directory: infra/envs/dev
     steps:
       - uses: actions/checkout@v4
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
         with:
           terraform_version: 1.10.5
       - uses: aws-actions/configure-aws-credentials@v4
